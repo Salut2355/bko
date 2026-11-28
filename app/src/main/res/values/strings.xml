@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CAP SAVOIR</string>
+    <string name="app_full_name">CAP SAVOIR MANAGER</string>
+    <string name="app_subtitle">CAP SAVOIR · Yopougon Siporex</string>
+    <string name="nav_dashboard">Accueil</string>
+    <string name="nav_students">Élèves</string>
+    <string name="nav_groups">Groupes</string>
+    <string name="nav_attendance">Présences</string>
+    <string name="nav_operations">Finances</string>
+    <string name="nav_prospects">Prospects</string>
+    <string name="nav_reports">Rapports</string>
+    <string name="nav_settings">Paramètres</string>
+    <string name="nav_more">Plus</string>
+    <string name="local_storage_badge">Stockage local</string>
+</resources>

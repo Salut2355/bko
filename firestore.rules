@@ -1,0 +1,671 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED PRIMITIVES ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isServerTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalBoundedString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalNonNegInt(data, key) {
+      return !(key in data) || (data[key] is int && data[key] >= 0);
+    }
+
+    // --- VALIDATION HELPERS ---
+    function isValidUserAccount(data, userId) {
+      return isBoundedString(data.userId, 1, 128) && data.userId == userId &&
+             isOptionalBoundedString(data, 'displayName', 120) &&
+             isOptionalBoundedString(data, 'email', 160);
+    }
+
+    function isValidStudent(data) {
+      return isBoundedString(data.recordId, 1, 160) &&
+             isBoundedString(data.name, 1, 150) &&
+             isBoundedString(data.level, 1, 40) &&
+             isBoundedString(data.parent, 0, 150) &&
+             isBoundedString(data.phone, 0, 60) &&
+             isBoundedString(data.group, 1, 80) &&
+             isBoundedString(data.startDate, 0, 20) &&
+             isBoundedString(data.createdAtIso, 0, 40) &&
+             data.levelHistory is list && data.levelHistory.size() <= 50 &&
+             (data.levelHistory.size() == 0 || data.levelHistory[0] is map) &&
+             data.billingHistoryVerified is bool &&
+             data.archived is bool &&
+             data.registrationExempted is bool &&
+             isOptionalBoundedString(data, 'archivedAt', 40);
+    }
+
+    function isValidAttendanceSession(data) {
+      return isBoundedString(data.recordId, 1, 160) &&
+             isBoundedString(data.date, 1, 20) &&
+             isBoundedString(data.group, 1, 80) &&
+             data.sessionStatus in ['planned', 'completed', 'cancelled'] &&
+             data.entries is list && data.entries.size() <= 200 &&
+             (data.entries.size() == 0 || data.entries[0] is map) &&
+             isBoundedString(data.createdAtIso, 0, 40) &&
+             isBoundedString(data.updatedAtIso, 0, 40) &&
+             data.revisions is list && data.revisions.size() <= 100 &&
+             (data.revisions.size() == 0 || data.revisions[0] is map);
+    }
+
+    function isValidCharge(data) {
+      return isBoundedString(data.recordId, 1, 160) &&
+             isBoundedString(data.studentId, 1, 160) &&
+             isBoundedString(data.studentName, 0, 150) &&
+             isBoundedString(data.kind, 1, 40) &&
+             isBoundedString(data.label, 0, 200) &&
+             data.amount is int && data.amount >= 0 &&
+             isBoundedString(data.periodStart, 0, 20) &&
+             isBoundedString(data.dueDate, 0, 20) &&
+             isBoundedString(data.graceUntil, 0, 20) &&
+             isBoundedString(data.createdAtIso, 0, 40) &&
+             data.cancelled is bool &&
+             isOptionalBoundedString(data, 'level', 40) &&
+             isOptionalBoundedString(data, 'evidence', 300);
+    }
+
+    function isValidPayment(data) {
+      return isBoundedString(data.recordId, 1, 160) &&
+             isBoundedString(data.chargeId, 1, 160) &&
+             isBoundedString(data.studentId, 1, 160) &&
+             isBoundedString(data.studentName, 0, 150) &&
+             data.amount is int && data.amount > 0 &&
+             isOptionalNonNegInt(data, 'appliedAmount') &&
+             isOptionalNonNegInt(data, 'creditAmount') &&
+             isBoundedString(data.date, 1, 20) &&
+             isBoundedString(data.method, 1, 60) &&
+             isBoundedString(data.reference, 0, 120) &&
+             isBoundedString(data.paperReceipt, 0, 60) &&
+             isBoundedString(data.receivedAt, 0, 40) &&
+             isBoundedString(data.digitalReceiptNumber, 0, 40) &&
+             data.cancelled is bool &&
+             isOptionalBoundedString(data, 'cancelledAt', 40) &&
+             isOptionalBoundedString(data, 'cancellationReason', 300);
+    }
+
+    function isValidRefund(data) {
+      return isBoundedString(data.recordId, 1, 160) &&
+             isBoundedString(data.paymentId, 1, 160) &&
+             isOptionalBoundedString(data, 'creditId', 160) &&
+             isOptionalBoundedString(data, 'chargeId', 160) &&
+             isOptionalBoundedString(data, 'studentId', 160) &&
+             isBoundedString(data.studentName, 0, 150) &&
+             data.amount is int && data.amount > 0 &&
+             isOptionalNonNegInt(data, 'creditAmount') &&
+             isOptionalNonNegInt(data, 'chargeAmount') &&
+             isBoundedString(data.date, 1, 20) &&
+             isOptionalBoundedString(data, 'method', 60) &&
+             isBoundedString(data.reference, 0, 120) &&
+             isOptionalBoundedString(data, 'reason', 300) &&
+             isBoundedString(data.createdAtIso, 0, 40);
+    }
+
+    function isValidCredit(data) {
+      return isBoundedString(data.recordId, 1, 160) &&
+             isBoundedString(data.paymentId, 1, 160) &&
+             isBoundedString(data.studentId, 1, 160) &&
+             isBoundedString(data.studentName, 0, 150) &&
+             data.amount is int && data.amount >= 0 &&
+             isBoundedString(data.createdAtIso, 0, 40);
+    }
+
+    function isValidCreditApplication(data) {
+      return isBoundedString(data.recordId, 1, 160) &&
+             isBoundedString(data.creditId, 1, 160) &&
+             isBoundedString(data.studentId, 1, 160) &&
+             isBoundedString(data.chargeId, 1, 160) &&
+             data.amount is int && data.amount > 0 &&
+             isBoundedString(data.appliedAt, 0, 40);
+    }
+
+    function isValidExpense(data) {
+      return isBoundedString(data.recordId, 1, 160) &&
+             isBoundedString(data.label, 0, 200) &&
+             isBoundedString(data.category, 0, 100) &&
+             data.amount is int && data.amount > 0 &&
+             isBoundedString(data.date, 1, 20) &&
+             isBoundedString(data.method, 0, 60) &&
+             isBoundedString(data.reference, 0, 120) &&
+             isBoundedString(data.evidence, 0, 300) &&
+             isBoundedString(data.createdAtIso, 0, 40);
+    }
+
+    function isValidInflow(data) {
+      return isBoundedString(data.recordId, 1, 160) &&
+             isBoundedString(data.label, 0, 200) &&
+             data.amount is int && data.amount > 0 &&
+             isBoundedString(data.date, 1, 20) &&
+             isBoundedString(data.source, 0, 120) &&
+             isBoundedString(data.createdAtIso, 0, 40);
+    }
+
+    function isValidProspect(data) {
+      return isBoundedString(data.recordId, 1, 160) &&
+             isBoundedString(data.name, 1, 150) &&
+             isBoundedString(data.phone, 0, 60) &&
+             isBoundedString(data.level, 0, 40) &&
+             isBoundedString(data.group, 0, 80) &&
+             isBoundedString(data.status, 1, 40) &&
+             isBoundedString(data.createdAtIso, 0, 40) &&
+             isBoundedString(data.updatedAtIso, 0, 40) &&
+             isOptionalBoundedString(data, 'convertedStudentId', 160) &&
+             isBoundedString(data.notesSummary, 0, 500);
+    }
+
+    function isValidProspectNote(data) {
+      return isBoundedString(data.recordId, 1, 160) &&
+             isBoundedString(data.prospectId, 1, 160) &&
+             isBoundedString(data.note, 1, 1000) &&
+             isBoundedString(data.createdAtIso, 0, 40) &&
+             isBoundedString(data.actor, 0, 120);
+    }
+
+    function isValidBillingBaseline(data) {
+      return isBoundedString(data.recordId, 1, 160) &&
+             isBoundedString(data.studentId, 1, 160) &&
+             isBoundedString(data.studentName, 0, 150) &&
+             isBoundedString(data.anchorDate, 0, 20) &&
+             isBoundedString(data.firstBillPeriod, 0, 20) &&
+             isBoundedString(data.level, 0, 40) &&
+             data.registrationStatus in ['paid', 'due', 'exempted'] &&
+             data.openingBalance is int && data.openingBalance >= 0 &&
+             isOptionalBoundedString(data, 'evidence', 300) &&
+             isBoundedString(data.reconciledAt, 0, 40);
+    }
+
+    function isValidGroupAssignment(data) {
+      return isBoundedString(data.recordId, 1, 160) &&
+             isBoundedString(data.studentId, 1, 160) &&
+             isBoundedString(data.studentName, 0, 150) &&
+             isBoundedString(data.groupCode, 1, 80) &&
+             isBoundedString(data.effectiveFrom, 0, 20) &&
+             isBoundedString(data.reason, 0, 300) &&
+             isBoundedString(data.recordedAt, 0, 40);
+    }
+
+    function isValidGroupConfig(data) {
+      return isBoundedString(data.recordId, 1, 160) &&
+             isBoundedString(data.code, 1, 40) &&
+             data.legacyKeys is list && data.legacyKeys.size() <= 20 &&
+             (data.legacyKeys.size() == 0 || data.legacyKeys[0] is string) &&
+             isBoundedString(data.label, 1, 120) &&
+             data.scheduleDays is list && data.scheduleDays.size() <= 7 &&
+             (data.scheduleDays.size() == 0 || data.scheduleDays[0] is int) &&
+             isBoundedString(data.scheduleText, 0, 120) &&
+             isBoundedString(data.hours, 0, 80) &&
+             isBoundedString(data.teacherName, 0, 120) &&
+             data.capacity is int && data.capacity >= 1 &&
+             data.active is bool;
+    }
+
+    function isValidCenterSettings(data) {
+      return isBoundedString(data.recordId, 1, 160) &&
+             isBoundedString(data.centerName, 1, 120) &&
+             isBoundedString(data.centerSubtitle, 0, 120) &&
+             isBoundedString(data.phone, 0, 60) &&
+             isBoundedString(data.receiptPrefix, 1, 20) &&
+             data.registrationFee is int && data.registrationFee >= 0 &&
+             data.primaryMonthlyFee is int && data.primaryMonthlyFee > 0 &&
+             data.collegeMonthlyFee is int && data.collegeMonthlyFee > 0 &&
+             data.graceDays is int && data.graceDays >= 0 && data.graceDays <= 60 &&
+             data.nextReceiptSequence is int && data.nextReceiptSequence >= 10 &&
+             data.activeRole in ['admin', 'finance', 'teacher'] &&
+             isBoundedString(data.activeActorName, 0, 120);
+    }
+
+    function isValidAuditEvent(data) {
+      return isBoundedString(data.recordId, 1, 160) &&
+             isBoundedString(data.timestampIso, 1, 40) &&
+             isBoundedString(data.actor, 0, 120) &&
+             isBoundedString(data.role, 1, 40) &&
+             isBoundedString(data.action, 1, 80) &&
+             isBoundedString(data.entityType, 1, 60) &&
+             isBoundedString(data.entityId, 0, 160) &&
+             isBoundedString(data.summary, 1, 500) &&
+             isOptionalBoundedString(data, 'beforeJson', 10000) &&
+             isOptionalBoundedString(data, 'afterJson', 10000) &&
+             isBoundedString(data.reason, 0, 500);
+    }
+
+    // --- USER ROOT & MULTI-DEVICE SYNC SUBCOLLECTIONS ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'createdAt', 'updatedAt']) &&
+                       isServerTimestamp(incoming().createdAt) &&
+                       isServerTimestamp(incoming().updatedAt) &&
+                       isValidUserAccount(incoming(), userId);
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserAccount(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isServerTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /students/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(docId) &&
+                         incoming().keys().hasAll([
+                           'recordId', 'name', 'level', 'parent', 'phone', 'group',
+                           'startDate', 'createdAtIso', 'levelHistory', 'billingHistoryVerified',
+                           'archived', 'registrationExempted', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'recordId', 'name', 'level', 'parent', 'phone', 'group',
+                           'startDate', 'createdAtIso', 'levelHistory', 'billingHistoryVerified',
+                           'archived', 'archivedAt', 'registrationExempted', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isServerTimestamp(incoming().createdAt) &&
+                         isServerTimestamp(incoming().updatedAt) &&
+                         isValidStudent(incoming());
+        allow update: if isValidStudent(incoming()) &&
+                         isOwner(userId) && isValidId(docId) &&
+                         incoming().recordId == existing().recordId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().createdAtIso == existing().createdAtIso &&
+                         isServerTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'level', 'parent', 'phone', 'group', 'startDate',
+                           'levelHistory', 'billingHistoryVerified', 'archived', 'archivedAt',
+                           'registrationExempted', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+
+      match /attendance/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(docId) &&
+                         incoming().keys().hasAll([
+                           'recordId', 'date', 'group', 'sessionStatus', 'entries',
+                           'createdAtIso', 'updatedAtIso', 'revisions', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'recordId', 'date', 'group', 'sessionStatus', 'entries',
+                           'createdAtIso', 'updatedAtIso', 'revisions', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isServerTimestamp(incoming().createdAt) &&
+                         isServerTimestamp(incoming().updatedAt) &&
+                         isValidAttendanceSession(incoming());
+        allow update: if isValidAttendanceSession(incoming()) &&
+                         isOwner(userId) && isValidId(docId) &&
+                         incoming().recordId == existing().recordId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().createdAtIso == existing().createdAtIso &&
+                         isServerTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'sessionStatus', 'entries', 'updatedAtIso', 'revisions', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+
+      match /charges/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(docId) &&
+                         incoming().keys().hasAll([
+                           'recordId', 'studentId', 'studentName', 'kind', 'label', 'amount',
+                           'periodStart', 'dueDate', 'graceUntil', 'createdAtIso', 'cancelled',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'recordId', 'studentId', 'studentName', 'kind', 'label', 'amount',
+                           'periodStart', 'dueDate', 'graceUntil', 'level', 'evidence',
+                           'createdAtIso', 'cancelled', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isServerTimestamp(incoming().createdAt) &&
+                         isServerTimestamp(incoming().updatedAt) &&
+                         isValidCharge(incoming());
+        allow update: if isValidCharge(incoming()) &&
+                         isOwner(userId) && isValidId(docId) &&
+                         incoming().recordId == existing().recordId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().createdAtIso == existing().createdAtIso &&
+                         isServerTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'studentName', 'label', 'amount', 'dueDate', 'graceUntil',
+                           'level', 'evidence', 'cancelled', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+
+      match /payments/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(docId) &&
+                         incoming().keys().hasAll([
+                           'recordId', 'chargeId', 'studentId', 'studentName', 'amount',
+                           'date', 'method', 'reference', 'paperReceipt', 'receivedAt',
+                           'digitalReceiptNumber', 'cancelled', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'recordId', 'chargeId', 'studentId', 'studentName', 'amount',
+                           'appliedAmount', 'creditAmount', 'date', 'method', 'reference',
+                           'paperReceipt', 'receivedAt', 'digitalReceiptNumber', 'cancelled',
+                           'cancelledAt', 'cancellationReason', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isServerTimestamp(incoming().createdAt) &&
+                         isServerTimestamp(incoming().updatedAt) &&
+                         isValidPayment(incoming());
+        allow update: if isValidPayment(incoming()) &&
+                         isOwner(userId) && isValidId(docId) &&
+                         incoming().recordId == existing().recordId &&
+                         incoming().createdAt == existing().createdAt &&
+                         existing().cancelled == false &&
+                         incoming().cancelled == true &&
+                         incoming().cancelledAt is string && incoming().cancelledAt.size() > 0 &&
+                         incoming().cancellationReason is string && incoming().cancellationReason.size() > 0 &&
+                         isServerTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'cancelled', 'cancelledAt', 'cancellationReason', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+
+      match /refunds/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(docId) &&
+                         incoming().keys().hasAll([
+                           'recordId', 'paymentId', 'studentName', 'amount', 'date',
+                           'reference', 'createdAtIso', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'recordId', 'paymentId', 'creditId', 'chargeId', 'studentId',
+                           'studentName', 'amount', 'creditAmount', 'chargeAmount', 'date',
+                           'method', 'reference', 'reason', 'createdAtIso', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isServerTimestamp(incoming().createdAt) &&
+                         isServerTimestamp(incoming().updatedAt) &&
+                         isValidRefund(incoming());
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+
+      match /credits/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(docId) &&
+                         incoming().keys().hasAll([
+                           'recordId', 'paymentId', 'studentId', 'studentName', 'amount',
+                           'createdAtIso', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'recordId', 'paymentId', 'studentId', 'studentName', 'amount',
+                           'createdAtIso', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isServerTimestamp(incoming().createdAt) &&
+                         isServerTimestamp(incoming().updatedAt) &&
+                         isValidCredit(incoming());
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+
+      match /creditApplications/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(docId) &&
+                         incoming().keys().hasAll([
+                           'recordId', 'creditId', 'studentId', 'chargeId', 'amount',
+                           'appliedAt', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'recordId', 'creditId', 'studentId', 'chargeId', 'amount',
+                           'appliedAt', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isServerTimestamp(incoming().createdAt) &&
+                         isServerTimestamp(incoming().updatedAt) &&
+                         isValidCreditApplication(incoming());
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+
+      match /expenses/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(docId) &&
+                         incoming().keys().hasAll([
+                           'recordId', 'label', 'category', 'amount', 'date', 'method',
+                           'reference', 'evidence', 'createdAtIso', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'recordId', 'label', 'category', 'amount', 'date', 'method',
+                           'reference', 'evidence', 'createdAtIso', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isServerTimestamp(incoming().createdAt) &&
+                         isServerTimestamp(incoming().updatedAt) &&
+                         isValidExpense(incoming());
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+
+      match /inflows/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(docId) &&
+                         incoming().keys().hasAll([
+                           'recordId', 'label', 'amount', 'date', 'source',
+                           'createdAtIso', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'recordId', 'label', 'amount', 'date', 'source',
+                           'createdAtIso', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isServerTimestamp(incoming().createdAt) &&
+                         isServerTimestamp(incoming().updatedAt) &&
+                         isValidInflow(incoming());
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+
+      match /prospects/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(docId) &&
+                         incoming().keys().hasAll([
+                           'recordId', 'name', 'phone', 'level', 'group', 'status',
+                           'createdAtIso', 'updatedAtIso', 'notesSummary', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'recordId', 'name', 'phone', 'level', 'group', 'status',
+                           'createdAtIso', 'updatedAtIso', 'convertedStudentId', 'notesSummary',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isServerTimestamp(incoming().createdAt) &&
+                         isServerTimestamp(incoming().updatedAt) &&
+                         isValidProspect(incoming());
+        allow update: if isValidProspect(incoming()) &&
+                         isOwner(userId) && isValidId(docId) &&
+                         incoming().recordId == existing().recordId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().createdAtIso == existing().createdAtIso &&
+                         isServerTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'phone', 'level', 'group', 'status',
+                           'updatedAtIso', 'convertedStudentId', 'notesSummary', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+
+      match /prospectNotes/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(docId) &&
+                         incoming().keys().hasAll([
+                           'recordId', 'prospectId', 'note', 'createdAtIso', 'actor',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'recordId', 'prospectId', 'note', 'createdAtIso', 'actor',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isServerTimestamp(incoming().createdAt) &&
+                         isServerTimestamp(incoming().updatedAt) &&
+                         isValidProspectNote(incoming());
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+
+      match /billingBaselines/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(docId) &&
+                         incoming().keys().hasAll([
+                           'recordId', 'studentId', 'studentName', 'anchorDate', 'firstBillPeriod',
+                           'level', 'registrationStatus', 'openingBalance', 'reconciledAt',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'recordId', 'studentId', 'studentName', 'anchorDate', 'firstBillPeriod',
+                           'level', 'registrationStatus', 'openingBalance', 'evidence',
+                           'reconciledAt', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isServerTimestamp(incoming().createdAt) &&
+                         isServerTimestamp(incoming().updatedAt) &&
+                         isValidBillingBaseline(incoming());
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+
+      match /groupAssignments/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(docId) &&
+                         incoming().keys().hasAll([
+                           'recordId', 'studentId', 'studentName', 'groupCode', 'effectiveFrom',
+                           'reason', 'recordedAt', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'recordId', 'studentId', 'studentName', 'groupCode', 'effectiveFrom',
+                           'reason', 'recordedAt', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isServerTimestamp(incoming().createdAt) &&
+                         isServerTimestamp(incoming().updatedAt) &&
+                         isValidGroupAssignment(incoming());
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+
+      match /groupConfigs/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(docId) &&
+                         incoming().keys().hasAll([
+                           'recordId', 'code', 'legacyKeys', 'label', 'scheduleDays',
+                           'scheduleText', 'hours', 'teacherName', 'capacity', 'active',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'recordId', 'code', 'legacyKeys', 'label', 'scheduleDays',
+                           'scheduleText', 'hours', 'teacherName', 'capacity', 'active',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isServerTimestamp(incoming().createdAt) &&
+                         isServerTimestamp(incoming().updatedAt) &&
+                         isValidGroupConfig(incoming());
+        allow update: if isValidGroupConfig(incoming()) &&
+                         isOwner(userId) && isValidId(docId) &&
+                         incoming().recordId == existing().recordId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isServerTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'code', 'legacyKeys', 'label', 'scheduleDays', 'scheduleText',
+                           'hours', 'teacherName', 'capacity', 'active', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+
+      match /centerSettings/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(docId) &&
+                         incoming().keys().hasAll([
+                           'recordId', 'centerName', 'centerSubtitle', 'phone', 'receiptPrefix',
+                           'registrationFee', 'primaryMonthlyFee', 'collegeMonthlyFee',
+                           'graceDays', 'nextReceiptSequence', 'activeRole', 'activeActorName',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'recordId', 'centerName', 'centerSubtitle', 'phone', 'receiptPrefix',
+                           'registrationFee', 'primaryMonthlyFee', 'collegeMonthlyFee',
+                           'graceDays', 'nextReceiptSequence', 'activeRole', 'activeActorName',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isServerTimestamp(incoming().createdAt) &&
+                         isServerTimestamp(incoming().updatedAt) &&
+                         isValidCenterSettings(incoming());
+        allow update: if isValidCenterSettings(incoming()) &&
+                         isOwner(userId) && isValidId(docId) &&
+                         incoming().recordId == existing().recordId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isServerTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'centerName', 'centerSubtitle', 'phone', 'receiptPrefix',
+                           'registrationFee', 'primaryMonthlyFee', 'collegeMonthlyFee',
+                           'graceDays', 'nextReceiptSequence', 'activeRole', 'activeActorName',
+                           'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+
+      match /auditEvents/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(docId) &&
+                         incoming().keys().hasAll([
+                           'recordId', 'timestampIso', 'actor', 'role', 'action', 'entityType',
+                           'entityId', 'summary', 'reason', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'recordId', 'timestampIso', 'actor', 'role', 'action', 'entityType',
+                           'entityId', 'summary', 'beforeJson', 'afterJson', 'reason',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isServerTimestamp(incoming().createdAt) &&
+                         isServerTimestamp(incoming().updatedAt) &&
+                         isValidAuditEvent(incoming());
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+    }
+  }
+}

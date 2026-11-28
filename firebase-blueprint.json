@@ -1,0 +1,458 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated Google operator account metadata for multi-device CAP SAVOIR sync.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the account owner." },
+        "displayName": { "type": "string", "description": "Display name from Google account." },
+        "email": { "type": "string", "description": "Email address from Google account." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "createdAt", "updatedAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Enrolled or archived student synchronized across devices.",
+      "type": "object",
+      "properties": {
+        "recordId": { "type": "string" },
+        "name": { "type": "string" },
+        "level": { "type": "string" },
+        "parent": { "type": "string" },
+        "phone": { "type": "string" },
+        "group": { "type": "string" },
+        "startDate": { "type": "string" },
+        "createdAtIso": { "type": "string" },
+        "levelHistory": { "type": "array" },
+        "billingHistoryVerified": { "type": "boolean" },
+        "archived": { "type": "boolean" },
+        "archivedAt": { "type": "string" },
+        "registrationExempted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "recordId", "name", "level", "parent", "phone", "group",
+        "startDate", "createdAtIso", "levelHistory", "billingHistoryVerified",
+        "archived", "registrationExempted", "createdAt", "updatedAt"
+      ]
+    },
+    "AttendanceSession": {
+      "title": "AttendanceSession",
+      "description": "Group attendance roll-call session and revision history.",
+      "type": "object",
+      "properties": {
+        "recordId": { "type": "string" },
+        "date": { "type": "string" },
+        "group": { "type": "string" },
+        "sessionStatus": { "type": "string", "enum": ["planned", "completed", "cancelled"] },
+        "entries": { "type": "array" },
+        "createdAtIso": { "type": "string" },
+        "updatedAtIso": { "type": "string" },
+        "revisions": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "recordId", "date", "group", "sessionStatus", "entries",
+        "createdAtIso", "updatedAtIso", "revisions", "createdAt", "updatedAt"
+      ]
+    },
+    "Charge": {
+      "title": "Charge",
+      "description": "Tuition or registration fee charge synchronized across devices.",
+      "type": "object",
+      "properties": {
+        "recordId": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "kind": { "type": "string" },
+        "label": { "type": "string" },
+        "amount": { "type": "integer" },
+        "periodStart": { "type": "string" },
+        "dueDate": { "type": "string" },
+        "graceUntil": { "type": "string" },
+        "level": { "type": "string" },
+        "evidence": { "type": "string" },
+        "createdAtIso": { "type": "string" },
+        "cancelled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "recordId", "studentId", "studentName", "kind", "label", "amount",
+        "periodStart", "dueDate", "graceUntil", "createdAtIso", "cancelled",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Sequential numbered payment receipt and optional compensatory cancellation.",
+      "type": "object",
+      "properties": {
+        "recordId": { "type": "string" },
+        "chargeId": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "amount": { "type": "integer" },
+        "appliedAmount": { "type": "integer" },
+        "creditAmount": { "type": "integer" },
+        "date": { "type": "string" },
+        "method": { "type": "string" },
+        "reference": { "type": "string" },
+        "paperReceipt": { "type": "string" },
+        "receivedAt": { "type": "string" },
+        "digitalReceiptNumber": { "type": "string" },
+        "cancelled": { "type": "boolean" },
+        "cancelledAt": { "type": "string" },
+        "cancellationReason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "recordId", "chargeId", "studentId", "studentName", "amount",
+        "date", "method", "reference", "paperReceipt", "receivedAt",
+        "digitalReceiptNumber", "cancelled", "createdAt", "updatedAt"
+      ]
+    },
+    "Refund": {
+      "title": "Refund",
+      "description": "Refund linked to a payment and optional credit/charge.",
+      "type": "object",
+      "properties": {
+        "recordId": { "type": "string" },
+        "paymentId": { "type": "string" },
+        "creditId": { "type": "string" },
+        "chargeId": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "amount": { "type": "integer" },
+        "creditAmount": { "type": "integer" },
+        "chargeAmount": { "type": "integer" },
+        "date": { "type": "string" },
+        "method": { "type": "string" },
+        "reference": { "type": "string" },
+        "reason": { "type": "string" },
+        "createdAtIso": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "recordId", "paymentId", "studentName", "amount", "date",
+        "reference", "createdAtIso", "createdAt", "updatedAt"
+      ]
+    },
+    "Credit": {
+      "title": "Credit",
+      "description": "Student overpayment credit balance.",
+      "type": "object",
+      "properties": {
+        "recordId": { "type": "string" },
+        "paymentId": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "amount": { "type": "integer" },
+        "createdAtIso": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "recordId", "paymentId", "studentId", "studentName", "amount",
+        "createdAtIso", "createdAt", "updatedAt"
+      ]
+    },
+    "CreditApplication": {
+      "title": "CreditApplication",
+      "description": "Application of a student credit to a charge.",
+      "type": "object",
+      "properties": {
+        "recordId": { "type": "string" },
+        "creditId": { "type": "string" },
+        "studentId": { "type": "string" },
+        "chargeId": { "type": "string" },
+        "amount": { "type": "integer" },
+        "appliedAt": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "recordId", "creditId", "studentId", "chargeId", "amount",
+        "appliedAt", "createdAt", "updatedAt"
+      ]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Center treasury expense entry.",
+      "type": "object",
+      "properties": {
+        "recordId": { "type": "string" },
+        "label": { "type": "string" },
+        "category": { "type": "string" },
+        "amount": { "type": "integer" },
+        "date": { "type": "string" },
+        "method": { "type": "string" },
+        "reference": { "type": "string" },
+        "evidence": { "type": "string" },
+        "createdAtIso": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "recordId", "label", "category", "amount", "date", "method",
+        "reference", "evidence", "createdAtIso", "createdAt", "updatedAt"
+      ]
+    },
+    "Inflow": {
+      "title": "Inflow",
+      "description": "Non-tuition treasury inflow entry.",
+      "type": "object",
+      "properties": {
+        "recordId": { "type": "string" },
+        "label": { "type": "string" },
+        "amount": { "type": "integer" },
+        "date": { "type": "string" },
+        "source": { "type": "string" },
+        "createdAtIso": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "recordId", "label", "amount", "date", "source",
+        "createdAtIso", "createdAt", "updatedAt"
+      ]
+    },
+    "Prospect": {
+      "title": "Prospect",
+      "description": "Lead / prospective student tracked for follow-up and enrollment conversion.",
+      "type": "object",
+      "properties": {
+        "recordId": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "level": { "type": "string" },
+        "group": { "type": "string" },
+        "status": { "type": "string" },
+        "createdAtIso": { "type": "string" },
+        "updatedAtIso": { "type": "string" },
+        "convertedStudentId": { "type": "string" },
+        "notesSummary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "recordId", "name", "phone", "level", "group", "status",
+        "createdAtIso", "updatedAtIso", "notesSummary", "createdAt", "updatedAt"
+      ]
+    },
+    "ProspectNote": {
+      "title": "ProspectNote",
+      "description": "Follow-up call/contact note linked to a prospect.",
+      "type": "object",
+      "properties": {
+        "recordId": { "type": "string" },
+        "prospectId": { "type": "string" },
+        "note": { "type": "string" },
+        "createdAtIso": { "type": "string" },
+        "actor": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "recordId", "prospectId", "note", "createdAtIso", "actor",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "BillingBaseline": {
+      "title": "BillingBaseline",
+      "description": "Verified legacy student billing opening baseline.",
+      "type": "object",
+      "properties": {
+        "recordId": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "anchorDate": { "type": "string" },
+        "firstBillPeriod": { "type": "string" },
+        "level": { "type": "string" },
+        "registrationStatus": { "type": "string", "enum": ["paid", "due", "exempted"] },
+        "openingBalance": { "type": "integer" },
+        "evidence": { "type": "string" },
+        "reconciledAt": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "recordId", "studentId", "studentName", "anchorDate", "firstBillPeriod",
+        "level", "registrationStatus", "openingBalance", "reconciledAt",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "GroupAssignment": {
+      "title": "GroupAssignment",
+      "description": "Historical student group assignment transfer record.",
+      "type": "object",
+      "properties": {
+        "recordId": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "groupCode": { "type": "string" },
+        "effectiveFrom": { "type": "string" },
+        "reason": { "type": "string" },
+        "recordedAt": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "recordId", "studentId", "studentName", "groupCode", "effectiveFrom",
+        "reason", "recordedAt", "createdAt", "updatedAt"
+      ]
+    },
+    "GroupConfig": {
+      "title": "GroupConfig",
+      "description": "Study group schedule, teacher, and capacity configuration.",
+      "type": "object",
+      "properties": {
+        "recordId": { "type": "string" },
+        "code": { "type": "string" },
+        "legacyKeys": { "type": "array" },
+        "label": { "type": "string" },
+        "scheduleDays": { "type": "array" },
+        "scheduleText": { "type": "string" },
+        "hours": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "capacity": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "recordId", "code", "legacyKeys", "label", "scheduleDays",
+        "scheduleText", "hours", "teacherName", "capacity", "active",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "CenterSettings": {
+      "title": "CenterSettings",
+      "description": "Center identity, FCFA fee schedule, receipt sequence, and active operator role.",
+      "type": "object",
+      "properties": {
+        "recordId": { "type": "string" },
+        "centerName": { "type": "string" },
+        "centerSubtitle": { "type": "string" },
+        "phone": { "type": "string" },
+        "receiptPrefix": { "type": "string" },
+        "registrationFee": { "type": "integer" },
+        "primaryMonthlyFee": { "type": "integer" },
+        "collegeMonthlyFee": { "type": "integer" },
+        "graceDays": { "type": "integer" },
+        "nextReceiptSequence": { "type": "integer" },
+        "activeRole": { "type": "string", "enum": ["admin", "finance", "teacher"] },
+        "activeActorName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "recordId", "centerName", "centerSubtitle", "phone", "receiptPrefix",
+        "registrationFee", "primaryMonthlyFee", "collegeMonthlyFee",
+        "graceDays", "nextReceiptSequence", "activeRole", "activeActorName",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "AuditEvent": {
+      "title": "AuditEvent",
+      "description": "Immutable operational audit event.",
+      "type": "object",
+      "properties": {
+        "recordId": { "type": "string" },
+        "timestampIso": { "type": "string" },
+        "actor": { "type": "string" },
+        "role": { "type": "string" },
+        "action": { "type": "string" },
+        "entityType": { "type": "string" },
+        "entityId": { "type": "string" },
+        "summary": { "type": "string" },
+        "beforeJson": { "type": "string" },
+        "afterJson": { "type": "string" },
+        "reason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "recordId", "timestampIso", "actor", "role", "action", "entityType",
+        "entityId", "summary", "reason", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private operator account document isolated per Google Auth UID."
+    },
+    "/users/{userId}/students/{docId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Synchronized student records for the signed-in account."
+    },
+    "/users/{userId}/attendance/{docId}": {
+      "schema": { "$ref": "#/entities/AttendanceSession" },
+      "description": "Synchronized group attendance sessions."
+    },
+    "/users/{userId}/charges/{docId}": {
+      "schema": { "$ref": "#/entities/Charge" },
+      "description": "Synchronized student tuition and registration charges."
+    },
+    "/users/{userId}/payments/{docId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Synchronized payment receipts and compensatory cancellations."
+    },
+    "/users/{userId}/refunds/{docId}": {
+      "schema": { "$ref": "#/entities/Refund" },
+      "description": "Synchronized refunds."
+    },
+    "/users/{userId}/credits/{docId}": {
+      "schema": { "$ref": "#/entities/Credit" },
+      "description": "Synchronized student credits."
+    },
+    "/users/{userId}/creditApplications/{docId}": {
+      "schema": { "$ref": "#/entities/CreditApplication" },
+      "description": "Synchronized credit applications."
+    },
+    "/users/{userId}/expenses/{docId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Synchronized center expenses."
+    },
+    "/users/{userId}/inflows/{docId}": {
+      "schema": { "$ref": "#/entities/Inflow" },
+      "description": "Synchronized non-tuition treasury inflows."
+    },
+    "/users/{userId}/prospects/{docId}": {
+      "schema": { "$ref": "#/entities/Prospect" },
+      "description": "Synchronized prospect leads."
+    },
+    "/users/{userId}/prospectNotes/{docId}": {
+      "schema": { "$ref": "#/entities/ProspectNote" },
+      "description": "Synchronized follow-up notes for prospects."
+    },
+    "/users/{userId}/billingBaselines/{docId}": {
+      "schema": { "$ref": "#/entities/BillingBaseline" },
+      "description": "Synchronized legacy student billing baselines."
+    },
+    "/users/{userId}/groupAssignments/{docId}": {
+      "schema": { "$ref": "#/entities/GroupAssignment" },
+      "description": "Synchronized student group assignment history."
+    },
+    "/users/{userId}/groupConfigs/{docId}": {
+      "schema": { "$ref": "#/entities/GroupConfig" },
+      "description": "Synchronized study group configurations."
+    },
+    "/users/{userId}/centerSettings/{docId}": {
+      "schema": { "$ref": "#/entities/CenterSettings" },
+      "description": "Synchronized center settings and tariffs."
+    },
+    "/users/{userId}/auditEvents/{docId}": {
+      "schema": { "$ref": "#/entities/AuditEvent" },
+      "description": "Immutable synchronized operational audit trail."
+    }
+  }
+}
