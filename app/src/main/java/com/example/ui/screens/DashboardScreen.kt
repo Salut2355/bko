@@ -23,20 +23,26 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Assessment
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.EventSeat
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.PersonSearch
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -84,6 +90,7 @@ import com.example.ui.theme.CapMuted
 import com.example.ui.theme.CapNavy
 import com.example.ui.theme.CapSlateBlue
 import com.example.ui.theme.CapSuccessBg
+import com.example.ui.theme.CapSuccessText
 import com.example.ui.theme.CapWarningBg
 import com.example.ui.theme.CapWarningText
 
@@ -445,6 +452,7 @@ fun DashboardScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DashboardGroupsCard(
     uiState: CapSavoirUiState,
@@ -455,64 +463,269 @@ private fun DashboardGroupsCard(
     val configs = uiState.groupConfigs.filter { it.active }
     val knownKeys = configs.flatMap { it.legacyKeys + it.code }.toSet()
     val otherGroups = active.map { it.group }.filter { it.isNotBlank() && it !in knownKeys }.distinct()
+    val unassignedCount = active.count { it.group.isBlank() }
 
-    SectionSurfaceCard(modifier = modifier) {
+    val totalCapacity = configs.sumOf { it.capacity.coerceAtLeast(0) }
+    val enrolledInConfigured = configs.sumOf { cfg ->
+        val keys = (cfg.legacyKeys + cfg.code).toSet()
+        active.count { it.group in keys }
+    }
+    val globalOccupancyRatio = if (totalCapacity > 0) {
+        (enrolledInConfigured.toFloat() / totalCapacity.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+    val globalOccupancyPct = if (totalCapacity > 0) {
+        ((enrolledInConfigured * 100f) / totalCapacity).toInt().coerceIn(0, 999)
+    } else 0
+    val availableSeats = (totalCapacity - enrolledInConfigured).coerceAtLeast(0)
+
+    SectionSurfaceCard(modifier = modifier.testTag("dashboard_group_stats_card")) {
         SectionHeader(
-            eyebrow = "RÉPARTITION",
-            title = "Groupes",
+            eyebrow = "STATISTIQUES DES EFFECTIFS",
+            title = "Effectifs par groupe",
+            subtitle = "${active.size} élève(s) actif(s) réparti(s) sur ${configs.size + otherGroups.size} groupe(s)",
             actionLabel = "Voir les groupes",
             actionTag = "dashboard_view_groups_btn",
             onAction = onViewGroups
         )
-        configs.forEachIndexed { index, cfg ->
-            if (index > 0) HorizontalDivider(color = CapBorder)
-            val keys = (cfg.legacyKeys + cfg.code).toSet()
-            val count = active.count { it.group in keys }
-            val ratio = if (cfg.capacity > 0) (count.toFloat() / cfg.capacity.toFloat()).coerceIn(0f, 1f) else 0f
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
+
+        // Material 3 Global Occupancy Summary Container
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = CapMistBlue.copy(alpha = 0.45f),
+            border = BorderStroke(1.dp, CapBorder)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("${cfg.code} · ${cfg.label}", style = MaterialTheme.typography.titleSmall, color = CapNavy)
-                        Text(
-                            "${cfg.scheduleText} · ${cfg.hours}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = CapMuted
-                        )
-                    }
-                    StatusPill(
-                        text = "$count / ${cfg.capacity}",
-                        bgColor = if (ratio >= 0.9f) CapWarningBg else CapMistBlue,
-                        textColor = if (ratio >= 0.9f) CapWarningText else CapNavy
+                    AssistChip(
+                        onClick = onViewGroups,
+                        label = {
+                            Text(
+                                text = "Taux d’occupation : $globalOccupancyPct %",
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Groups,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        colors = AssistChipDefaults.assistChipColors(
+                            containerColor = Color.White,
+                            labelColor = CapNavy,
+                            leadingIconContentColor = CapNavy
+                        ),
+                        border = BorderStroke(1.dp, CapBorder)
+                    )
+                    AssistChip(
+                        onClick = onViewGroups,
+                        label = {
+                            Text(
+                                text = if (totalCapacity > 0) "$availableSeats place(s) libre(s)" else "${active.size} inscrit(s)",
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.EventSeat,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        colors = AssistChipDefaults.assistChipColors(
+                            containerColor = if (availableSeats > 0) CapSuccessBg else CapWarningBg,
+                            labelColor = if (availableSeats > 0) CapSuccessText else CapWarningText,
+                            leadingIconContentColor = if (availableSeats > 0) CapSuccessText else CapWarningText
+                        ),
+                        border = null
                     )
                 }
-                if (cfg.capacity > 0) {
+                if (totalCapacity > 0) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Remplissage global des créneaux",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = CapNavy
+                        )
+                        Text(
+                            text = "$enrolledInConfigured / $totalCapacity",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = CapNavy,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
                     LinearProgressIndicator(
-                        progress = { ratio },
+                        progress = { globalOccupancyRatio },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(6.dp)
+                            .height(8.dp)
                             .clip(RoundedCornerShape(999.dp)),
-                        color = if (ratio >= 0.85f) CapAmber else CapGreen,
-                        trackColor = CapMistBlue.copy(alpha = 0.65f),
+                        color = if (globalOccupancyRatio >= 0.9f) CapAmber else CapGreen,
+                        trackColor = Color.White.copy(alpha = 0.85f),
                         strokeCap = StrokeCap.Round
                     )
                 }
             }
         }
-        otherGroups.forEach { groupName ->
-            HorizontalDivider(color = CapBorder)
-            val count = active.count { it.group == groupName }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(groupName, style = MaterialTheme.typography.titleSmall, color = CapNavy)
-                StatusPill("$count élève(s)", CapMistBlue, CapNavy)
+
+        if (configs.isEmpty() && otherGroups.isEmpty()) {
+            EmptyStateCopy("Aucun groupe configuré ou élève affecté pour le moment.")
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                configs.forEach { cfg ->
+                    val keys = (cfg.legacyKeys + cfg.code).toSet()
+                    val count = active.count { it.group in keys }
+                    val ratio = if (cfg.capacity > 0) (count.toFloat() / cfg.capacity.toFloat()).coerceIn(0f, 1f) else 0f
+                    val fillPct = if (cfg.capacity > 0) ((count * 100f) / cfg.capacity).toInt() else 0
+                    val sharePct = if (active.isNotEmpty()) ((count * 100f) / active.size).toInt() else 0
+
+                    ElevatedCard(
+                        onClick = onViewGroups,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.elevatedCardColors(containerColor = Color.White),
+                        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("dashboard_group_stat_${cfg.code}")
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = CapNavy
+                                ) {
+                                    Text(
+                                        text = cfg.code.take(4),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = cfg.label.ifBlank { cfg.code },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = CapNavy,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "${cfg.scheduleText} · ${cfg.hours} · $sharePct% des actifs",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = CapMuted
+                                    )
+                                }
+                                StatusPill(
+                                    text = if (cfg.capacity > 0) "$count / ${cfg.capacity} ($fillPct%)" else "$count élève(s)",
+                                    bgColor = when {
+                                        cfg.capacity > 0 && count >= cfg.capacity -> CapDangerBg
+                                        cfg.capacity > 0 && ratio >= 0.85f -> CapWarningBg
+                                        else -> CapMistBlue
+                                    },
+                                    textColor = when {
+                                        cfg.capacity > 0 && count >= cfg.capacity -> CapDangerText
+                                        cfg.capacity > 0 && ratio >= 0.85f -> CapWarningText
+                                        else -> CapNavy
+                                    }
+                                )
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = CapMuted,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            if (cfg.capacity > 0) {
+                                LinearProgressIndicator(
+                                    progress = { ratio },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(999.dp)),
+                                    color = when {
+                                        count >= cfg.capacity -> CapDanger
+                                        ratio >= 0.85f -> CapAmber
+                                        else -> CapGreen
+                                    },
+                                    trackColor = CapMistBlue.copy(alpha = 0.65f),
+                                    strokeCap = StrokeCap.Round
+                                )
+                            }
+                        }
+                    }
+                }
+
+                otherGroups.forEach { groupName ->
+                    val count = active.count { it.group == groupName }
+                    val shareRatio = if (active.isNotEmpty()) (count.toFloat() / active.size.toFloat()).coerceIn(0f, 1f) else 0f
+                    val sharePct = if (active.isNotEmpty()) ((count * 100f) / active.size).toInt() else 0
+                    ElevatedCard(
+                        onClick = onViewGroups,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.elevatedCardColors(containerColor = Color.White),
+                        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(groupName, style = MaterialTheme.typography.titleSmall, color = CapNavy, fontWeight = FontWeight.Bold)
+                                    Text("$sharePct% des élèves actifs", style = MaterialTheme.typography.bodySmall, color = CapMuted)
+                                }
+                                StatusPill("$count élève(s)", CapMistBlue, CapNavy)
+                            }
+                            LinearProgressIndicator(
+                                progress = { shareRatio },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(999.dp)),
+                                color = CapSlateBlue,
+                                trackColor = CapMistBlue.copy(alpha = 0.65f),
+                                strokeCap = StrokeCap.Round
+                            )
+                        }
+                    }
+                }
+
+                if (unassignedCount > 0) {
+                    InlineStatusBanner(
+                        message = "$unassignedCount élève(s) actif(s) sans groupe attribué.",
+                        isWarning = true
+                    )
+                }
             }
         }
     }
